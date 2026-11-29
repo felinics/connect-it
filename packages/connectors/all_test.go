@@ -105,6 +105,26 @@ func TestRemoteEndpoints(t *testing.T) {
 	}
 }
 
+func TestCloudflareAuthMethods(t *testing.T) {
+	r := definitions(t)
+	def, ok := r.Get("cloudflare")
+	if !ok {
+		t.Fatal("cloudflare connector is not registered")
+	}
+	if len(def.AuthMethods) != 2 {
+		t.Fatalf("got %d auth methods, want 2", len(def.AuthMethods))
+	}
+	oauth := def.AuthMethods[0]
+	if oauth.Key != "oauth" || oauth.Type != connector.AuthOAuth2 ||
+		oauth.OAuth == nil || oauth.OAuth.Mode != connector.OAuthModeMCP {
+		t.Fatalf("unexpected primary auth method: %+v", oauth)
+	}
+	apiToken := def.AuthMethods[1]
+	if apiToken.Key != "api_token" || apiToken.Type != connector.AuthAPIKey {
+		t.Fatalf("unexpected secondary auth method: %+v", apiToken)
+	}
+}
+
 func TestSelectedRemoteEndpoints(t *testing.T) {
 	r := definitions(t)
 	def, _ := r.Get("datadog")
