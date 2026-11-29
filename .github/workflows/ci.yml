@@ -7,6 +7,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  # Cancel superseded runs for pull requests and main pushes so outdated main
+  # commits do not queue redundant builds or overwrite :latest. Release tags
+  # each run in their own group and are never cancelled.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
   ci:
     runs-on: ubuntu-latest
