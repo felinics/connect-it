@@ -26,15 +26,45 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Skip stale or tagged main publish
+        id: guard
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
+            tag_ref="refs/tags/v${VERSION}"
+            remote_refs=$(git ls-remote origin refs/heads/main "${tag_ref}^{}" "${tag_ref}")
+            head_sha=$(printf '%s\n' "$remote_refs" | awk '$2 == "refs/heads/main" { print $1; exit }')
+            if [[ -n "$head_sha" && "$head_sha" != "$GITHUB_SHA" ]]; then
+              echo "Skipping publish: refs/heads/main has moved to $head_sha"
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            tag_sha=$(printf '%s\n' "$remote_refs" | awk -v ref="$tag_ref" '
+              $2 == ref "^{}" { peeled = $1 }
+              $2 == ref { direct = $1 }
+              END { print (peeled != "" ? peeled : direct) }
+            ')
+            if [[ -n "$tag_sha" && "$tag_sha" == "$GITHUB_SHA" ]]; then
+              echo "Skipping duplicate main publish: release tag v${VERSION} points to $GITHUB_SHA"
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "should_publish=true" >> "$GITHUB_OUTPUT"
+
       - name: Set up QEMU
+        if: steps.guard.outputs.should_publish == 'true'
         uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
       - name: Set up Docker Buildx
+        if: steps.guard.outputs.should_publish == 'true'
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
+        if: steps.guard.outputs.should_publish == 'true'
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
@@ -42,6 +72,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Generate image metadata
+        if: steps.guard.outputs.should_publish == 'true'
         id: metadata
         uses: docker/metadata-action@v6
         with:
@@ -57,6 +88,7 @@ jobs:
             type=semver,pattern={{major}}
 
       - name: Build and push image
+        if: steps.guard.outputs.should_publish == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
