@@ -19,6 +19,7 @@ SET credential = $2,
     status = 'active',
     access_token_expires_at = $4,
     oauth_client_id = $5,
+    account_metadata = COALESCE($6::jsonb, account_metadata),
     updated_at = now()
 WHERE id = $1
 `
@@ -29,6 +30,7 @@ type ActivateOAuthConnectionParams struct {
 	SecretKeyVersion     int32
 	AccessTokenExpiresAt *time.Time
 	OauthClientID        *uuid.UUID
+	AccountMetadata      []byte
 }
 
 func (q *Queries) ActivateOAuthConnection(ctx context.Context, arg ActivateOAuthConnectionParams) error {
@@ -38,6 +40,7 @@ func (q *Queries) ActivateOAuthConnection(ctx context.Context, arg ActivateOAuth
 		arg.SecretKeyVersion,
 		arg.AccessTokenExpiresAt,
 		arg.OauthClientID,
+		arg.AccountMetadata,
 	)
 	return err
 }
@@ -45,11 +48,11 @@ func (q *Queries) ActivateOAuthConnection(ctx context.Context, arg ActivateOAuth
 const createConnection = `-- name: CreateConnection :one
 INSERT INTO connections (
   id, connector_type, alias, auth_method, credential, secret_key_version,
-  profile, scopes, status, access_token_expires_at, created_at, updated_at
+  profile, scopes, status, access_token_expires_at, account_metadata, created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, '{}', $7, $8, $9, now(), now()
+  $1, $2, $3, $4, $5, $6, '{}', $7, $8, $9, $10, now(), now()
 )
-RETURNING id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at
+RETURNING id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at, account_metadata
 `
 
 type CreateConnectionParams struct {
@@ -62,6 +65,7 @@ type CreateConnectionParams struct {
 	Scopes               []string
 	Status               string
 	AccessTokenExpiresAt *time.Time
+	AccountMetadata      []byte
 }
 
 func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionParams) (Connection, error) {
@@ -75,6 +79,7 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		arg.Scopes,
 		arg.Status,
 		arg.AccessTokenExpiresAt,
+		arg.AccountMetadata,
 	)
 	var i Connection
 	err := row.Scan(
@@ -91,6 +96,7 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		&i.OauthClientID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountMetadata,
 	)
 	return i, err
 }
@@ -108,7 +114,7 @@ func (q *Queries) DeleteConnection(ctx context.Context, id uuid.UUID) (int64, er
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at FROM connections WHERE id = $1
+SELECT id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at, account_metadata FROM connections WHERE id = $1
 `
 
 func (q *Queries) GetConnection(ctx context.Context, id uuid.UUID) (Connection, error) {
@@ -128,12 +134,13 @@ func (q *Queries) GetConnection(ctx context.Context, id uuid.UUID) (Connection, 
 		&i.OauthClientID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountMetadata,
 	)
 	return i, err
 }
 
 const getConnectionForUpdate = `-- name: GetConnectionForUpdate :one
-SELECT id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at FROM connections WHERE id = $1 FOR UPDATE
+SELECT id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at, account_metadata FROM connections WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetConnectionForUpdate(ctx context.Context, id uuid.UUID) (Connection, error) {
@@ -153,12 +160,13 @@ func (q *Queries) GetConnectionForUpdate(ctx context.Context, id uuid.UUID) (Con
 		&i.OauthClientID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountMetadata,
 	)
 	return i, err
 }
 
 const listConnections = `-- name: ListConnections :many
-SELECT id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at FROM connections ORDER BY created_at DESC
+SELECT id, connector_type, alias, auth_method, credential, secret_key_version, profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at, account_metadata FROM connections ORDER BY created_at DESC
 `
 
 func (q *Queries) ListConnections(ctx context.Context) ([]Connection, error) {
@@ -184,6 +192,7 @@ func (q *Queries) ListConnections(ctx context.Context) ([]Connection, error) {
 			&i.OauthClientID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AccountMetadata,
 		); err != nil {
 			return nil, err
 		}
@@ -205,6 +214,23 @@ WHERE id = $1
 
 func (q *Queries) MarkPendingConnectionAuthorizationFailed(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markPendingConnectionAuthorizationFailed, id)
+	return err
+}
+
+const updateConnectionAccountMetadata = `-- name: UpdateConnectionAccountMetadata :exec
+UPDATE connections
+SET account_metadata = $2,
+    updated_at = now()
+WHERE id = $1
+`
+
+type UpdateConnectionAccountMetadataParams struct {
+	ID              uuid.UUID
+	AccountMetadata []byte
+}
+
+func (q *Queries) UpdateConnectionAccountMetadata(ctx context.Context, arg UpdateConnectionAccountMetadataParams) error {
+	_, err := q.db.Exec(ctx, updateConnectionAccountMetadata, arg.ID, arg.AccountMetadata)
 	return err
 }
 

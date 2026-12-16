@@ -223,3 +223,30 @@ func TestMigrateUpConcurrentFirstStart(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateUpAddsConnectionAccountMetadataColumn(t *testing.T) {
+	dbURL := newTestSchema(t)
+	if err := MigrateUp(dbURL); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+	conn, err := pgx.Connect(t.Context(), dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(t.Context())
+
+	var dataType, isNullable string
+	err = conn.QueryRow(t.Context(), `
+		SELECT data_type, is_nullable
+		FROM information_schema.columns
+		WHERE table_schema = current_schema()
+		  AND table_name = 'connections'
+		  AND column_name = 'account_metadata'
+	`).Scan(&dataType, &isNullable)
+	if err != nil {
+		t.Fatalf("connections.account_metadata column missing: %v", err)
+	}
+	if dataType != "jsonb" || isNullable != "YES" {
+		t.Fatalf("connections.account_metadata = (%s, nullable=%s), want (jsonb, YES)", dataType, isNullable)
+	}
+}

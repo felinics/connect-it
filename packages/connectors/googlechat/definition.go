@@ -28,4 +28,5 @@ var Definition = connector.Definition{
 		Endpoint:       "https://chatmcp.googleapis.com/mcp/v1",
 		RequestTimeout: 30 * time.Second,
 	},
+	AccountResolver: googleoauth.AccountResolver{},
 }

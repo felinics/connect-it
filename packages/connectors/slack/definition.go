@@ -76,4 +76,5 @@ var Definition = connector.Definition{
 		Endpoint:       "https://mcp.slack.com/mcp",
 		RequestTimeout: 30 * time.Second,
 	},
+	AccountResolver: AccountResolver{},
 }

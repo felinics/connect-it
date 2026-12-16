@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"net/http"
 	"regexp"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/felinics/connect-it/packages/core/registry"
 	"github.com/felinics/connect-it/packages/service/configsvc"
 	"github.com/felinics/connect-it/packages/service/credential"
+	"github.com/felinics/connect-it/packages/service/internal/accountmeta"
 	"github.com/felinics/connect-it/packages/service/store"
 )
 
@@ -37,20 +40,29 @@ type Service struct {
 	reg *registry.Registry
 	cfg *configsvc.Service
 	kr  *crypto.Keyring
+	hc  *http.Client
 }
 
 func New(q *store.Queries, reg *registry.Registry, cfg *configsvc.Service, kr *crypto.Keyring) *Service {
 	return &Service{q: q, reg: reg, cfg: cfg, kr: kr}
 }
 
+// WithHTTPClient configures the HTTP client used for optional account metadata
+// probes during API-key connection creation.
+func (s *Service) WithHTTPClient(hc *http.Client) *Service {
+	s.hc = hc
+	return s
+}
+
 // ConnectionView is the outward-facing view, without the credential.
 type ConnectionView struct {
-	ID            uuid.UUID `json:"id"`
-	ConnectorType string    `json:"connector_type"`
-	Alias         string    `json:"alias"`
-	AuthMethod    string    `json:"auth_method"`
-	Status        string    `json:"status"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID            uuid.UUID                  `json:"id"`
+	ConnectorType string                     `json:"connector_type"`
+	Alias         string                     `json:"alias"`
+	AuthMethod    string                     `json:"auth_method"`
+	Status        string                     `json:"status"`
+	Account       *connector.AccountMetadata `json:"account,omitempty"`
+	CreatedAt     time.Time                  `json:"created_at"`
 }
 
 // CreateAPIKey creates one api_key or custom_credential connection and
@@ -97,6 +109,26 @@ func (s *Service) CreateAPIKey(ctx context.Context, t connector.Type, authMethod
 	if alias != "" {
 		aliasPtr = &alias
 	}
+	var accountMeta []byte
+	if def.AccountResolver != nil {
+		var resolved map[string]any
+		if s.cfg != nil && len(def.ConfigFields) > 0 {
+			if cfgVal, cfgErr := s.cfg.Resolved(ctx, t); cfgErr == nil {
+				resolved = cfgVal
+			}
+		}
+		accessToken := ""
+		if len(method.CredentialFields) > 0 {
+			accessToken = fields[method.CredentialFields[0].Key]
+		}
+		accountMeta = accountmeta.Probe(ctx, s.hc, id, def, connector.AccountFetchInput{
+			AuthMethod:     authMethodKey,
+			AuthMethodType: method.Type,
+			AccessToken:    accessToken,
+			Credential:     maps.Clone(fields),
+			Config:         resolved,
+		})
+	}
 	_, err = s.q.CreateConnection(ctx, store.CreateConnectionParams{
 		ID:               id,
 		ConnectorType:    string(t),
@@ -106,6 +138,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, t connector.Type, authMethod
 		SecretKeyVersion: int32(ver),
 		Scopes:           []string{},
 		Status:           "active",
+		AccountMetadata:  accountMeta,
 		// AccessTokenExpiresAt stays nil (NULL): api_key credentials do not expire.
 	})
 	if err != nil {
@@ -165,6 +198,7 @@ func toView(r store.Connection) ConnectionView {
 		Alias:         alias,
 		AuthMethod:    r.AuthMethod,
 		Status:        r.Status,
+		Account:       accountmeta.Unmarshal(r.AccountMetadata),
 		CreatedAt:     r.CreatedAt,
 	}
 }

@@ -39,6 +39,7 @@ type Connection struct {
 	OauthClientID        *uuid.UUID
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	AccountMetadata      []byte
 }
 
 type ConnectorConfig struct {

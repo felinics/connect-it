@@ -254,3 +254,101 @@ func TestMCPAuthHandlerReportsFailedConnections(t *testing.T) {
 		t.Fatalf("re-issued session must be observed too, got %d", len(observed))
 	}
 }
+
+func TestGetConnectionAccountMetadataDecoding(t *testing.T) {
+	createdAt := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/connections/conn-with-account":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":             "conn-with-account",
+				"connector_type": "github",
+				"alias":          "github-felinics",
+				"auth_method":    "oauth",
+				"status":         "active",
+				"account": map[string]any{
+					"account_id":     "123456",
+					"username":       "felinics-bot",
+					"email":          "bot@felinics.dev",
+					"display_name":   "Felinics Bot",
+					"workspace_name": "felinics",
+					"avatar_url":     "https://avatars.githubusercontent.com/u/123456",
+				},
+				"created_at": createdAt.Format(time.RFC3339),
+			})
+		case "/v1/connections/conn-without-account":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":             "conn-without-account",
+				"connector_type": "stripe",
+				"alias":          "",
+				"auth_method":    "api_key",
+				"status":         "active",
+				"created_at":     createdAt.Format(time.RFC3339),
+			})
+		case "/v1/connections/conn-null-account":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":             "conn-null-account",
+				"connector_type": "github",
+				"alias":          "",
+				"auth_method":    "oauth",
+				"status":         "pending",
+				"account":        nil,
+				"created_at":     createdAt.Format(time.RFC3339),
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := connectit.New(server.URL, "cit_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	conn, err := client.GetConnection(t.Context(), "conn-with-account")
+	if err != nil {
+		t.Fatalf("GetConnection(with account): %v", err)
+	}
+	if conn.Account == nil ||
+		conn.Account.AccountID != "123456" ||
+		conn.Account.Username != "felinics-bot" ||
+		conn.Account.Email != "bot@felinics.dev" ||
+		conn.Account.DisplayName != "Felinics Bot" ||
+		conn.Account.WorkspaceName != "felinics" ||
+		conn.Account.AvatarURL != "https://avatars.githubusercontent.com/u/123456" {
+		t.Fatalf("unexpected account metadata: %+v", conn.Account)
+	}
+
+	// Backward compatibility: older Connect-It instances omitting account.
+	legacy, err := client.GetConnection(t.Context(), "conn-without-account")
+	if err != nil {
+		t.Fatalf("GetConnection(without account): %v", err)
+	}
+	if legacy.Account != nil {
+		t.Fatalf("expected nil Account when omitted, got %+v", legacy.Account)
+	}
+
+	// Explicit null account also decodes to nil.
+	nullAccount, err := client.GetConnection(t.Context(), "conn-null-account")
+	if err != nil {
+		t.Fatalf("GetConnection(null account): %v", err)
+	}
+	if nullAccount.Account != nil {
+		t.Fatalf("expected nil Account for JSON null, got %+v", nullAccount.Account)
+	}
+
+	// Empty AccountMetadata omits unset fields on marshal.
+	encoded, err := json.Marshal(connectit.Connection{ID: "c1", Status: "active"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(encoded, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := raw["account"]; exists {
+		t.Fatalf("nil Account should be omitted from JSON: %s", encoded)
+	}
+}

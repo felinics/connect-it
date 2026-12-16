@@ -82,3 +82,69 @@ func TestBeginTxWithoutPool(t *testing.T) {
 		t.Fatalf("expected ErrNoTransactions, got %v", err)
 	}
 }
+
+func TestConnectionAccountMetadataPersistence(t *testing.T) {
+	pool := testutil.NewDB(t)
+	q := store.New(pool)
+	ctx := context.Background()
+
+	id := uuid.New()
+	row, err := q.CreateConnection(ctx, store.CreateConnectionParams{
+		ID: id, ConnectorType: "github", AuthMethod: "oauth",
+		Credential: []byte{1}, SecretKeyVersion: 1, Scopes: []string{"read:user"},
+		Status: "pending", AccountMetadata: nil,
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection(nil metadata): %v", err)
+	}
+	if row.AccountMetadata != nil {
+		t.Fatalf("expected nil account_metadata, got %s", row.AccountMetadata)
+	}
+
+	// Activate with non-null account metadata stores JSONB.
+	if err := q.ActivateOAuthConnection(ctx, store.ActivateOAuthConnectionParams{
+		ID: id, Credential: []byte{2}, SecretKeyVersion: 1,
+		AccountMetadata: []byte(`{"account_id":"1","username":"alice"}`),
+	}); err != nil {
+		t.Fatalf("ActivateOAuthConnection(with metadata): %v", err)
+	}
+	got, err := q.GetConnection(ctx, id)
+	if err != nil || len(got.AccountMetadata) == 0 {
+		t.Fatalf("expected stored account_metadata, got=%+v err=%v", got, err)
+	}
+
+	// Re-activating with nil metadata preserves prior account_metadata via COALESCE.
+	if err := q.ActivateOAuthConnection(ctx, store.ActivateOAuthConnectionParams{
+		ID: id, Credential: []byte{3}, SecretKeyVersion: 1,
+		AccountMetadata: nil,
+	}); err != nil {
+		t.Fatalf("ActivateOAuthConnection(nil metadata): %v", err)
+	}
+	preserved, err := q.GetConnection(ctx, id)
+	if err != nil || string(preserved.AccountMetadata) != string(got.AccountMetadata) {
+		t.Fatalf("expected preserved account_metadata=%s, got=%s err=%v", got.AccountMetadata, preserved.AccountMetadata, err)
+	}
+
+	// Re-activating with new metadata overwrites it.
+	if err := q.ActivateOAuthConnection(ctx, store.ActivateOAuthConnectionParams{
+		ID: id, Credential: []byte{4}, SecretKeyVersion: 1,
+		AccountMetadata: []byte(`{"account_id":"2","username":"bob"}`),
+	}); err != nil {
+		t.Fatalf("ActivateOAuthConnection(updated metadata): %v", err)
+	}
+	updated, err := q.GetConnection(ctx, id)
+	if err != nil || string(updated.AccountMetadata) == string(got.AccountMetadata) {
+		t.Fatalf("expected updated account_metadata, got=%s err=%v", updated.AccountMetadata, err)
+	}
+
+	// Direct update supports clearing back to NULL.
+	if err := q.UpdateConnectionAccountMetadata(ctx, store.UpdateConnectionAccountMetadataParams{
+		ID: id, AccountMetadata: nil,
+	}); err != nil {
+		t.Fatalf("UpdateConnectionAccountMetadata(nil): %v", err)
+	}
+	cleared, err := q.GetConnection(ctx, id)
+	if err != nil || cleared.AccountMetadata != nil {
+		t.Fatalf("expected NULL account_metadata after clear, got=%s err=%v", cleared.AccountMetadata, err)
+	}
+}

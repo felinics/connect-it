@@ -40,4 +40,5 @@ var Definition = connector.Definition{
 		Endpoint:       "https://mcp.linear.app/mcp",
 		RequestTimeout: 30 * time.Second,
 	},
+	AccountResolver: AccountResolver{},
 }

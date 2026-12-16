@@ -25,4 +25,5 @@ var Definition = connector.Definition{
 		Endpoint:       "https://drivemcp.googleapis.com/mcp/v1",
 		RequestTimeout: 30 * time.Second,
 	},
+	AccountResolver: googleoauth.AccountResolver{},
 }

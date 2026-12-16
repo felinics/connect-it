@@ -25,4 +25,5 @@ var Definition = connector.Definition{
 		Endpoint:       "https://mcp.notion.com/mcp",
 		RequestTimeout: 30 * time.Second,
 	},
+	AccountResolver: AccountResolver{},
 }

@@ -21,14 +21,26 @@ type OAuthAuthorization struct {
 	AuthorizationURL string `json:"authorization_url"`
 }
 
+// AccountMetadata holds non-sensitive identity attributes of a connected
+// third-party account or workspace. It never contains credentials.
+type AccountMetadata struct {
+	AccountID     string `json:"account_id,omitempty"`
+	Username      string `json:"username,omitempty"`
+	Email         string `json:"email,omitempty"`
+	DisplayName   string `json:"display_name,omitempty"`
+	WorkspaceName string `json:"workspace_name,omitempty"`
+	AvatarURL     string `json:"avatar_url,omitempty"`
+}
+
 // Connection is the credential-free connection view returned to a downstream.
 type Connection struct {
-	ID            string    `json:"id"`
-	ConnectorType string    `json:"connector_type"`
-	Alias         string    `json:"alias"`
-	AuthMethod    string    `json:"auth_method"`
-	Status        string    `json:"status"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID            string           `json:"id"`
+	ConnectorType string           `json:"connector_type"`
+	Alias         string           `json:"alias"`
+	AuthMethod    string           `json:"auth_method"`
+	Status        string           `json:"status"`
+	Account       *AccountMetadata `json:"account,omitempty"`
+	CreatedAt     time.Time        `json:"created_at"`
 }
 
 // CreateAPIKeyConnectionRequest creates an API-key or custom-credential

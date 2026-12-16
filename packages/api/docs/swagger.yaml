@@ -257,6 +257,21 @@ definitions:
       type:
         type: string
     type: object
+  connector.AccountMetadata:
+    properties:
+      account_id:
+        type: string
+      avatar_url:
+        type: string
+      display_name:
+        type: string
+      email:
+        type: string
+      username:
+        type: string
+      workspace_name:
+        type: string
+    type: object
   connector.AuthMethodType:
     enum:
     - none
@@ -287,6 +302,8 @@ definitions:
     - ModeManaged
   connsvc.ConnectionView:
     properties:
+      account:
+        $ref: '#/definitions/connector.AccountMetadata'
       alias:
         type: string
       auth_method:

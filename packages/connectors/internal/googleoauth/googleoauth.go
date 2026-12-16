@@ -24,7 +24,27 @@ func ConfigFields() []connector.ConfigField {
 	}
 }
 
+var identityScopes = []string{
+	"openid",
+	"https://www.googleapis.com/auth/userinfo.email",
+	"https://www.googleapis.com/auth/userinfo.profile",
+}
+
 func Method(scopes ...string) connector.AuthMethod {
+	merged := make([]string, 0, len(scopes)+len(identityScopes))
+	seen := make(map[string]bool, len(scopes)+len(identityScopes))
+	for _, scope := range scopes {
+		if !seen[scope] {
+			seen[scope] = true
+			merged = append(merged, scope)
+		}
+	}
+	for _, scope := range identityScopes {
+		if !seen[scope] {
+			seen[scope] = true
+			merged = append(merged, scope)
+		}
+	}
 	return connector.AuthMethod{
 		Key:   "oauth",
 		Type:  connector.AuthOAuth2,
@@ -32,7 +52,7 @@ func Method(scopes ...string) connector.AuthMethod {
 		OAuth: &connector.OAuthConfig{
 			AuthorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
 			TokenEndpoint:         "https://oauth2.googleapis.com/token",
-			Scopes:                scopes,
+			Scopes:                merged,
 			TokenEndpointAuth:     connector.TokenAuthPost,
 			ExtraAuthParams: map[string]string{
 				"access_type": "offline",

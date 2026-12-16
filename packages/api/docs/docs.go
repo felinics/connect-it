@@ -1379,6 +1379,29 @@ const docTemplate = `{
                 }
             }
         },
+        "connector.AccountMetadata": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "avatar_url": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                },
+                "workspace_name": {
+                    "type": "string"
+                }
+            }
+        },
         "connector.AuthMethodType": {
             "type": "string",
             "enum": [
@@ -1419,6 +1442,9 @@ const docTemplate = `{
         "connsvc.ConnectionView": {
             "type": "object",
             "properties": {
+                "account": {
+                    "$ref": "#/definitions/connector.AccountMetadata"
+                },
                 "alias": {
                     "type": "string"
                 },

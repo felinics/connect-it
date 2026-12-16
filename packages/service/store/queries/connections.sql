@@ -1,9 +1,9 @@
 -- name: CreateConnection :one
 INSERT INTO connections (
   id, connector_type, alias, auth_method, credential, secret_key_version,
-  profile, scopes, status, access_token_expires_at, created_at, updated_at
+  profile, scopes, status, access_token_expires_at, account_metadata, created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, '{}', $7, $8, $9, now(), now()
+  $1, $2, $3, $4, $5, $6, '{}', $7, $8, $9, $10, now(), now()
 )
 RETURNING *;
 
@@ -32,6 +32,13 @@ SET credential = $2,
     status = 'active',
     access_token_expires_at = $4,
     oauth_client_id = $5,
+    account_metadata = COALESCE(sqlc.narg('account_metadata')::jsonb, account_metadata),
+    updated_at = now()
+WHERE id = $1;
+
+-- name: UpdateConnectionAccountMetadata :exec
+UPDATE connections
+SET account_metadata = $2,
     updated_at = now()
 WHERE id = $1;
 

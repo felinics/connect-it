@@ -25,4 +25,5 @@ var Definition = connector.Definition{
 		Endpoint:       "https://gitlab.com/api/v4/mcp",
 		RequestTimeout: 30 * time.Second,
 	},
+	AccountResolver: AccountResolver{},
 }

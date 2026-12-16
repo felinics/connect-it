@@ -28,6 +28,7 @@ import (
 	"github.com/felinics/connect-it/packages/core/registry"
 	"github.com/felinics/connect-it/packages/service/configsvc"
 	"github.com/felinics/connect-it/packages/service/credential"
+	"github.com/felinics/connect-it/packages/service/internal/accountmeta"
 	"github.com/felinics/connect-it/packages/service/store"
 )
 
@@ -369,6 +370,7 @@ func (s *Service) HandleCallback(ctx context.Context, state, code string) error 
 		clientID, clientSecret, resource string
 		oc                               connector.OAuthConfig
 		usePKCE                          bool
+		resolvedConfig                   map[string]any
 	)
 	if method.OAuth.Mode == connector.OAuthModeMCP {
 		if authz.OauthClientID == nil {
@@ -387,11 +389,17 @@ func (s *Service) HandleCallback(ctx context.Context, state, code string) error 
 			TokenEndpointAuth: client.TokenEndpointAuth,
 		}
 		usePKCE = true
+		if def.AccountResolver != nil && len(def.ConfigFields) > 0 {
+			if cfgVal, cfgErr := s.cfg.Resolved(ctx, t); cfgErr == nil {
+				resolvedConfig = cfgVal
+			}
+		}
 	} else {
 		resolved, err := s.cfg.Resolved(ctx, t)
 		if err != nil {
 			return err
 		}
+		resolvedConfig = resolved
 		clientID, clientSecret, err = ClientCredentials(resolved)
 		if err != nil {
 			return err
@@ -436,6 +444,13 @@ func (s *Service) HandleCallback(ctx context.Context, state, code string) error 
 		return err
 	}
 
+	accountMeta := accountmeta.Probe(ctx, s.hc, connID, def, connector.AccountFetchInput{
+		AuthMethod:     authz.AuthMethod,
+		AuthMethodType: method.Type,
+		AccessToken:    tok.AccessToken,
+		Config:         resolvedConfig,
+	})
+
 	// Updating the connection and completing the authorization must commit
 	// atomically.
 	tx, qtx, err := s.q.BeginTx(ctx)
@@ -455,6 +470,7 @@ func (s *Service) HandleCallback(ctx context.Context, state, code string) error 
 		SecretKeyVersion:     int32(keyVersion),
 		AccessTokenExpiresAt: expiresAt,
 		OauthClientID:        authz.OauthClientID,
+		AccountMetadata:      accountMeta,
 	}); err != nil {
 		return err
 	}

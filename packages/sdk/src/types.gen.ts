@@ -166,6 +166,15 @@ export type CatalogsvcItem = {
     type?: string;
 };
 
+export type ConnectorAccountMetadata = {
+    account_id?: string;
+    avatar_url?: string;
+    display_name?: string;
+    email?: string;
+    username?: string;
+    workspace_name?: string;
+};
+
 export type ConnectorAuthMethodType = 'none' | 'oauth2' | 'api_key' | 'custom_credential';
 
 export type ConnectorConfigInputType = 'text' | 'select';
@@ -173,6 +182,7 @@ export type ConnectorConfigInputType = 'text' | 'select';
 export type ConnectorMode = 'remote_mcp' | 'managed';
 
 export type ConnsvcConnectionView = {
+    account?: ConnectorAccountMetadata;
     alias?: string;
     auth_method?: string;
     connector_type?: string;

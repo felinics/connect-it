@@ -60,10 +60,11 @@ func TestMigrateUpFromV020(t *testing.T) {
 				if !tableExists(t, dbURL, target+".connector_settings") {
 					t.Fatal("upgrade did not create connector_settings in the owning schema")
 				}
-				assertUpgradeVersion(t, conn, 2)
+				assertUpgradeVersion(t, conn, 3)
 				if !reflect.DeepEqual(storedUpgradeRows(t, conn), before) {
 					t.Fatal("upgrade changed existing stored rows")
 				}
+				assertLegacyAccountMetadataNull(t, conn)
 				assertUpgradeCatalog(t, conn, true)
 			}
 			if fallbackConn != nil {
@@ -93,14 +94,15 @@ func TestMigrateUpPreservesVersionOneSettings(t *testing.T) {
 		if err := MigrateUp(dbURL); err != nil {
 			t.Fatal(err)
 		}
-		assertUpgradeVersion(t, conn, 2)
+		assertUpgradeVersion(t, conn, 3)
+		assertLegacyAccountMetadataNull(t, conn)
 		assertUpgradeCatalog(t, conn, false)
 	}
 	m, db, err := newMigrator(dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Steps(-1); err != nil {
+	if err := m.Migrate(1); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()
@@ -112,7 +114,8 @@ func TestMigrateUpPreservesVersionOneSettings(t *testing.T) {
 	if err := MigrateUp(dbURL); err != nil {
 		t.Fatal(err)
 	}
-	assertUpgradeVersion(t, conn, 2)
+	assertUpgradeVersion(t, conn, 3)
+	assertLegacyAccountMetadataNull(t, conn)
 	assertUpgradeCatalog(t, conn, false)
 	if err := conn.QueryRow(t.Context(), "SELECT row_to_json(s)::text FROM connector_settings s").Scan(&after); err != nil || after != setting {
 		t.Fatalf("reapplying upgrade changed existing settings: %v", err)
@@ -134,7 +137,8 @@ func TestMigrateUpConcurrentLegacyStart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	assertUpgradeVersion(t, conn, 2)
+	assertUpgradeVersion(t, conn, 3)
+	assertLegacyAccountMetadataNull(t, conn)
 	assertUpgradeCatalog(t, conn, true)
 	if !reflect.DeepEqual(storedUpgradeRows(t, conn), before) {
 		t.Fatal("concurrent upgrade changed existing stored rows")
@@ -186,15 +190,35 @@ func versionOneDatabase(t *testing.T, legacy bool) (string, *pgx.Conn) {
 
 func storedUpgradeRows(t *testing.T, conn *pgx.Conn) map[string]json.RawMessage {
 	t.Helper()
+	queries := map[string]string{
+		"api_tokens":        "SELECT coalesce(json_agg(t), '[]') FROM api_tokens t",
+		"connector_configs": "SELECT coalesce(json_agg(t), '[]') FROM connector_configs t",
+		"connections": `SELECT coalesce(json_agg(t), '[]') FROM (
+			SELECT id, connector_type, alias, auth_method, credential, secret_key_version,
+			       profile, scopes, status, access_token_expires_at, oauth_client_id, created_at, updated_at
+			FROM connections
+		) t`,
+	}
 	rows := map[string]json.RawMessage{}
-	for _, table := range []string{"api_tokens", "connections", "connector_configs"} {
+	for table, query := range queries {
 		var data []byte
-		if err := conn.QueryRow(t.Context(), "SELECT coalesce(json_agg(t), '[]') FROM "+table+" t").Scan(&data); err != nil {
+		if err := conn.QueryRow(t.Context(), query).Scan(&data); err != nil {
 			t.Fatal(err)
 		}
 		rows[table] = data
 	}
 	return rows
+}
+
+func assertLegacyAccountMetadataNull(t *testing.T, conn *pgx.Conn) {
+	t.Helper()
+	var nonNull int
+	if err := conn.QueryRow(t.Context(), "SELECT count(*) FROM connections WHERE account_metadata IS NOT NULL").Scan(&nonNull); err != nil {
+		t.Fatalf("check legacy account_metadata: %v", err)
+	}
+	if nonNull != 0 {
+		t.Fatalf("expected legacy connections to have NULL account_metadata, got %d non-null", nonNull)
+	}
 }
 
 func assertUpgradeVersion(t *testing.T, conn *pgx.Conn, want int) {

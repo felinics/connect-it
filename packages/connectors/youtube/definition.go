@@ -80,6 +80,7 @@ var Definition = connector.Definition{
 			Handler: searchVideos,
 		},
 	}},
+	AccountResolver: googleoauth.AccountResolver{},
 }
 
 var pageInputSchema = json.RawMessage(`{

@@ -165,3 +165,43 @@ func TestManagedTools(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountResolversRegistered(t *testing.T) {
+	r := definitions(t)
+	withResolver := []connector.Type{
+		"github",
+		"gitlab",
+		"gmail",
+		"google_ads",
+		"google_calendar",
+		"google_chat",
+		"google_docs",
+		"google_drive",
+		"google_people",
+		"google_sheets",
+		"google_slides",
+		"linear",
+		"notion",
+		"slack",
+		"youtube",
+	}
+	for _, connectorType := range withResolver {
+		def, ok := r.Get(connectorType)
+		if !ok {
+			t.Fatalf("%s is not registered", connectorType)
+		}
+		if def.AccountResolver == nil {
+			t.Fatalf("%s should declare an AccountResolver", connectorType)
+		}
+	}
+	// Connectors without an identity probe stay nil and degrade cleanly.
+	for _, connectorType := range []connector.Type{"stripe", "cloudflare"} {
+		def, ok := r.Get(connectorType)
+		if !ok {
+			t.Fatalf("%s is not registered", connectorType)
+		}
+		if def.AccountResolver != nil {
+			t.Fatalf("%s unexpectedly declared an AccountResolver", connectorType)
+		}
+	}
+}

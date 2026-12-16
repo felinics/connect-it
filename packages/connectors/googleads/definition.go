@@ -79,4 +79,5 @@ var Definition = connector.Definition{
 			Handler: search,
 		},
 	}},
+	AccountResolver: googleoauth.AccountResolver{},
 }

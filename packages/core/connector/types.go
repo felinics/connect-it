@@ -22,9 +22,10 @@ type Definition struct {
 	IconURL             string
 	ConfigSchemaVersion int
 
-	ConfigFields   []ConfigField
-	AuthMethods    []AuthMethod
-	Implementation Implementation
+	ConfigFields    []ConfigField
+	AuthMethods     []AuthMethod
+	Implementation  Implementation
+	AccountResolver AccountResolver
 
 	ConfigUpgraders []ConfigUpgrader
 
